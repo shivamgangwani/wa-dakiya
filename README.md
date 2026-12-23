@@ -2,7 +2,7 @@
 
 A self-hosted WhatsApp Business messaging service and mobile-first shared inbox for developers, small businesses and agencies. One business per installation, multiple sending numbers. Only the official Meta Cloud API in production.
 
-**M1.2 complete.** The local Compose stack runs Django, Gunicorn, Caddy, PostgreSQL and an idle worker. No public licence has been granted.
+**M1 complete.** The local Compose stack runs Django, Gunicorn, Caddy, PostgreSQL and an idle worker. No public licence has been granted.
 
 ## Run locally with Docker Compose
 
@@ -14,7 +14,8 @@ Use Docker Compose v2 and OpenSSL. From the repository root, generate secrets on
   umask 077
   key=$(openssl rand -hex 48)
   password=$(openssl rand -hex 32)
-  printf 'DJANGO_SECRET_KEY=%s\nPGPASSWORD=%s\n' "$key" "$password" > .env
+  credential_key=$(openssl rand -hex 32)
+  printf 'DJANGO_SECRET_KEY=%s\nPGPASSWORD=%s\nCREDENTIAL_KEY=%s\n' "$key" "$password" "$credential_key" > .env
 )
 docker compose config --quiet
 docker compose up --build --wait
@@ -24,7 +25,15 @@ curl -fsS http://127.0.0.1:8080/api/v1/health
 
 Sign in at [Django admin](http://127.0.0.1:8080/admin/login/). Caddy exposes HTTP on loopback only. Set `WEB_PORT` in `.env` to change port 8080. See [operations](docs/operations.md) for startup, persistence and rollback.
 
-Run `sh tests/check_compose.sh` to verify a clean installation with Docker, OpenSSL and curl. It uses a random project name, synthetic secrets and an ephemeral loopback port, then removes the test containers and volumes.
+### Sign in with least privilege
+
+1. As the bootstrap superuser, [add a user](http://127.0.0.1:8080/admin/accounts/user/add/) with a password. Leave staff, superuser and Django permissions unchecked.
+2. Open [business settings](http://127.0.0.1:8080/dashboard/settings/), select that user and grant only Agent. Confirm the grant appears in the audit history.
+3. In a private window, [sign in](http://127.0.0.1:8080/login/) as the Agent. The dashboard shows Agent and direct access to business settings returns 403.
+
+Use synthetic credentials only. For an existing M1.2 database, read the [upgrade notes](docs/operations.md) before starting.
+
+Run `sh tests/check_compose.sh` to verify a clean installation with Docker, Python 3, OpenSSL and curl. It uses a random project name, synthetic secrets and an ephemeral loopback port, then removes the test containers and volumes.
 
 ## Local development with uv
 
@@ -33,6 +42,7 @@ Install uv and use a disposable PostgreSQL 17 database. For example, with Docker
 ```sh
 uv sync --locked
 export DJANGO_SECRET_KEY="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(50))')"
+export CREDENTIAL_KEY="$(uv run python -c 'import secrets; print(secrets.token_hex(32))')"
 export PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=wadakiya PGUSER=postgres
 export PGPASSWORD="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 docker run --rm -d --name wadakiya-dev -p 127.0.0.1:5432:5432 \
@@ -43,7 +53,7 @@ uv run python manage.py createsuperuser
 uv run python manage.py runserver
 ```
 
-Visit [health](http://127.0.0.1:8000/api/v1/health) for public liveness or [dashboard](http://127.0.0.1:8000/dashboard/) for the staff-only placeholder. Anonymous visitors are redirected to Django admin login. Role grants follow in M1.3.
+Visit [health](http://127.0.0.1:8000/api/v1/health) for public liveness or [dashboard](http://127.0.0.1:8000/dashboard/) to sign in. Use the same role setup as Compose on port 8000.
 
 Stop the development server with Ctrl+C. With the same environment, run the checks below. The database user needs permission to create a test database. Pytest blocks Python network sockets. PostgreSQL uses libpq. No Meta credentials are needed.
 

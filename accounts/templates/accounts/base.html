@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>waDakiya</title>
+  <style>
+    body { margin: auto; max-width: 56rem; padding: 1rem; font: 1rem/1.5 system-ui; color: #172f33 }
+    header, nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem }
+    section { border-top: 1px solid #cad9d6; padding-block: 1rem }
+    h2 { font-size: 1.2rem }
+    a { color: #06665b }
+    input, select, button { box-sizing: border-box; max-width: 100%; padding: .55rem; font: inherit }
+    button { background: #075e54; color: white; border: none; border-radius: .35rem; cursor: pointer }
+    label { display: block; font-weight: 600 }
+    li { overflow-wrap: anywhere }
+  </style>
+</head>
+<body>
+<header>
+  <strong>waDakiya</strong>
+  {% if user.is_authenticated %}
+  <nav>
+    <a href="{% url 'dashboard' %}">Dashboard</a>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sign out</button></form>
+  </nav>
+  {% endif %}
+</header>
+<main>{% block content %}{% endblock %}</main>
+</body>
+</html>

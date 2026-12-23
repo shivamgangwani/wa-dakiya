@@ -8,6 +8,7 @@ AUTH_USER_MODEL = "accounts.User"
 
 INSTALLED_APPS = [
     "accounts",
+    "connections",
     "jobs",
     "django.contrib.admin",
     "django.contrib.auth",
@@ -96,3 +97,8 @@ STATIC_URL = "static/"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STATIC_ROOT = Path(__file__).resolve().parent.parent / "static"
+
+LOGIN_URL = "/login/"
+LOGIN_REDIRECT_URL = "/dashboard/"
+LOGOUT_REDIRECT_URL = "/login/"
+CREDENTIAL_KEY = os.environ.get("CREDENTIAL_KEY", "")

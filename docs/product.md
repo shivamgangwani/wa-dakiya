@@ -35,6 +35,12 @@ Show remaining service time per sender and contact. At 24 hours since the last c
 
 Combine granted roles. Default deny. Apply object filters to search, exports, attachments, counters and direct URLs. Developer access alone confers no inbox access. Limit webhook subscriptions to delegated data scopes.
 
+### Foundation access
+
+Use `/login/` for the dashboard. Active superusers bootstrap Administrator access. Other users need an explicit role, including Django staff. A user with any grant can see their own role list. Only Administrators can open `/dashboard/settings/`, change the installation timezone, replace a credential, grant or revoke roles and read the latest 50 audit events. Grants combine and take effect on the next request. Django admin remains a separate tool for provisioning users.
+
+The business timezone defaults to UTC. Changes use IANA names and leave stored timestamps in UTC. Role, timezone and credential changes commit together with their audit events. Each event records the actor and time, plus the affected user and role or the old and new timezone when applicable. Credential events contain no credential value.
+
 ## Reporting
 
 Filter by dates, sender, template, application, category and destination market. Show counts by status, queue depth and age, failures by cause, delivery latency and daily/monthly spend. Use submitted cohorts for delivery rates and delivered cohorts for observed reads. Show denominators and incomplete receipt coverage. Export CSV. Separate free, charged and unknown pricing. Never present an estimate as an invoice.

@@ -3,6 +3,7 @@
 !uv.lock
 !manage.py
 !accounts/
+!connections/
 !jobs/
 !wadakiya/
 **/__pycache__/

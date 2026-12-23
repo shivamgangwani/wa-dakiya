@@ -1,0 +1,46 @@
+{% extends "accounts/base.html" %}
+{% block content %}
+<h1>Business settings</h1>
+<section>
+  <form method="post">
+    {% csrf_token %}
+    <label for="timezone">Business timezone</label>
+    <select name="timezone" id="timezone">
+      {% for zone in zones %}<option{% if zone == business.timezone %} selected{% endif %}>{{ zone }}</option>{% endfor %}
+    </select>
+    <button>Save timezone</button>
+  </form>
+</section>
+<section>
+  <h2>Role grants</h2>
+  <ul>
+    {% for grant in grants %}<li>{{ grant.user }} · {{ grant.get_role_display }}</li>
+    {% empty %}<li>No explicit grants yet.</li>{% endfor %}
+  </ul>
+  <form method="post" action="{% url 'roles' %}">
+    {% csrf_token %}
+    {{ role_form.as_p }}
+    <button>Apply change</button>
+  </form>
+</section>
+<section>
+  <h2>Credential</h2>
+  <p>Use synthetic data only. Sending is disabled.</p>
+  <form method="post" action="{% url 'credentials' %}">
+    {% csrf_token %}
+    <label for="token">New token</label>
+    <input type="password" id="token" name="token" autocomplete="new-password" required>
+    <button>Replace credential</button>
+  </form>
+</section>
+<section>
+  <h2>Last 50 changes</h2>
+  <ol>
+    {% for event in events %}
+    <li>{{ event.created_at|date:"Y-m-d H:i:s" }} UTC · {{ event.actor }} · {{ event.action }}
+      {{ event.target_user|default:"" }} {% if event.before %}from {{ event.before }}{% endif %} {% if event.after %}to {{ event.after }}{% endif %}
+    </li>
+    {% empty %}<li>No changes yet.</li>{% endfor %}
+  </ol>
+</section>
+{% endblock %}

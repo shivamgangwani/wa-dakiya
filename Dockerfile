@@ -6,6 +6,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-cache && mkdir static && chown 10001:10001 static
 COPY manage.py ./
 COPY accounts accounts
+COPY connections connections
 COPY jobs jobs
 COPY wadakiya wadakiya
 USER 10001:10001

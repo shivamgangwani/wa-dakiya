@@ -10,6 +10,14 @@ Check `docker compose ps` and `GET /api/v1/health` for liveness. Stop with `dock
 
 M1.2 adds no schema changes. Back up persistent databases before upgrades. To roll back this stack, stop Compose without deleting volumes and run the previous compatible code against the same database. Restore a matching backup if the schema is incompatible.
 
+### Upgrade from M1.2
+
+Back up PostgreSQL first. Keep the original secrets and project name. To enable synthetic credential writes, generate a separate 32-byte random key with `openssl rand -hex 32` and save it privately as `CREDENTIAL_KEY` in the existing `.env`. Keep a protected backup separate from the database. A missing or malformed key disables writes with HTTP 503. Changing this key without re-encrypting the data makes existing ciphertext unreadable. No live connection or key rotation is provided.
+
+Run `docker compose up --build --wait`. The new migrations add role grants, audit events, business settings and an encrypted installation credential. Existing staff receive no automatic grants. Use a superuser to assign roles. Deactivate accounts referenced by audit records instead of deleting them.
+
+To roll back, stop the stack and restore the pre-upgrade backup with the matching code and secrets. Reversing the migrations drops the new data, including audit history. The earlier dashboard uses staff-only access, so review staff flags before reopening it.
+
 ## Deployment gates
 
 M1 must document fresh Compose installation, generated secrets, migrations, admin creation and health checks. Demo defaults to mock with no real provider egress. Test mode allows only explicitly authorized recipients. Live requires deliberate administrator activation. Separate credentials, queued jobs and destinations by mode. Never promote demo jobs into live mode.

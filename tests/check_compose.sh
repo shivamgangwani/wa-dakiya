@@ -8,6 +8,7 @@ compose() {
 }
 export DJANGO_SECRET_KEY="$(openssl rand -hex 48)"
 export PGPASSWORD="$(openssl rand -hex 32)"
+export CREDENTIAL_KEY="$(openssl rand -hex 32)"
 export WEB_PORT=0
 compose config --quiet
 for key in DJANGO_SECRET_KEY PGPASSWORD; do
@@ -49,5 +50,24 @@ import os
 from django.contrib.auth import authenticate
 user = authenticate(username="operator", password=os.environ["DJANGO_SUPERUSER_PASSWORD"])
 assert user and user.is_superuser
+'
+export AGENT_PASSWORD="$(openssl rand -hex 24)"
+compose exec -T -e AGENT_PASSWORD web python manage.py shell -c '
+import os
+from accounts.models import User
+from accounts.services import grant_role
+operator = User.objects.get(username="operator")
+agent = User.objects.create_user(username="agent", password=os.environ["AGENT_PASSWORD"])
+assert not agent.is_staff and not agent.is_superuser
+grant_role(actor=operator, user=agent, role="agent")
+'
+python3 tests/compose_login.py "$base"
+compose exec -T web python manage.py shell -c '
+from accounts.models import AuditEvent, BusinessSettings, User
+operator = User.objects.get(username="operator")
+assert BusinessSettings.objects.get().timezone == "Asia/Kolkata"
+assert AuditEvent.objects.get(action="timezone.changed").actor == operator
+assert AuditEvent.objects.get(action="credential.changed").actor == operator
+assert list(User.objects.get(username="agent").grants.values_list("role", flat=True)) == ["agent"]
 '
 echo "Compose acceptance checks passed"
