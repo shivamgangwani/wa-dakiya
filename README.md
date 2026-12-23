@@ -2,13 +2,39 @@
 
 A self-hosted WhatsApp Business messaging service and mobile-first shared inbox for developers, small businesses and agencies. One business per installation, multiple sending numbers. Only the official Meta Cloud API in production.
 
-**Stage M0 · specification only.** There is no running server yet. The first implementation task is M1.1. No public licence has been granted.
+**M1.1 complete.** The Django foundation supports local development. No public licence has been granted.
 
-## Start a development session
+## Local development
 
-Open this directory in Codex and give it this instruction.
+Install uv and use a disposable PostgreSQL 17 database. For example, with Docker running and port 5432 free, run the following in one shell.
 
-> Read AGENTS.md and implement M1.1 only. Run the specified checks, report evidence and limitations, and leave M1.2 for a separate review.
+```sh
+uv sync --locked
+export DJANGO_SECRET_KEY="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(50))')"
+export PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=wadakiya PGUSER=postgres
+export PGPASSWORD="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+docker run --rm -d --name wadakiya-dev -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_DB="$PGDATABASE" -e POSTGRES_PASSWORD="$PGPASSWORD" postgres:17
+until docker exec wadakiya-dev pg_isready -h 127.0.0.1 -U postgres -d wadakiya; do sleep 1; done
+uv run python manage.py migrate
+uv run python manage.py createsuperuser
+uv run python manage.py runserver
+```
+
+Visit [health](http://127.0.0.1:8000/api/v1/health) for public liveness or [dashboard](http://127.0.0.1:8000/dashboard/) for the staff-only placeholder. Anonymous visitors are redirected to Django admin login. Role grants follow in M1.3.
+
+Stop the development server with Ctrl+C. With the same environment, run the checks below. The database user needs permission to create a test database. Pytest blocks Python network sockets. PostgreSQL uses libpq. No Meta credentials are needed.
+
+```sh
+python3 tests/check_spec.py
+uv run ruff check .
+uv run python manage.py check
+uv run pytest
+```
+
+When finished, `docker stop wadakiya-dev` discards the database, including all users. For a persistent database, back up before migrating. Reversing the initial accounts migration drops user data and affects dependent migrations.
+
+## Project documentation
 
 - [Product and permissions](docs/product.md)
 - [Architecture decisions and data model](docs/architecture.md)

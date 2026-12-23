@@ -1,4 +1,5 @@
 """Check the planning baseline with only the Python standard library."""
+
 import json
 import re
 from pathlib import Path
@@ -10,7 +11,7 @@ for doc in root.rglob("*.md"):
     body = doc.read_text()
     for link in re.findall(r"\]\(([^)]+\.md)\)", body):
         assert (doc.parent / link).is_file(), (doc, link)
-    for example in re.findall(r"```json\n(.*?)```", body, re.S):
+    for example in re.findall(r"```json\n(.*?)```", body, re.DOTALL):
         json.loads(example)
 
 for number in range(1, 12):
