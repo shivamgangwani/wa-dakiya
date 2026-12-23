@@ -24,6 +24,14 @@ Back up PostgreSQL and run `docker compose up --build --wait`. The new tables st
 
 Reversing the M2.1 migrations drops the sender, contact, consent, template and message data, including the consent protection trigger. Restore the matching backup and code for rollback.
 
+### Upgrade from M2.1
+
+Back up PostgreSQL and run `docker compose up --build --wait`. The migrations add application, hashed API key and receipt tables and a verification flag on consent records. Earlier grants remain effective unless withdrawn. Earlier records are never assumed to be verified regrants. Run the updated seed command only after migration.
+
+Use `issue_api_key APPLICATION --scope messages:send` through the management CLI and capture stdout privately as shown in the [README](../README.md). Repeat `--scope` for additional permissions. Issuing another key keeps existing keys active. Add `--rotate` to revoke all prior keys of that application when issuing the replacement. Keep the application name stable for retries. No plaintext token is recoverable from the database.
+
+Reversing these migrations removes key hashes, consent verification flags and replay protection while leaving messages behind. Restore the matching backup and code instead of accepting retries against an empty receipt table.
+
 ## Deployment gates
 
 M1 must document fresh Compose installation, generated secrets, migrations, admin creation and health checks. Demo defaults to mock with no real provider egress. Test mode allows only explicitly authorized recipients. Live requires deliberate administrator activation. Separate credentials, queued jobs and destinations by mode. Never promote demo jobs into live mode.

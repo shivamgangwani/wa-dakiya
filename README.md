@@ -2,7 +2,7 @@
 
 A self-hosted WhatsApp Business messaging service and mobile-first shared inbox for developers, small businesses and agencies. One business per installation, multiple sending numbers. Only the official Meta Cloud API in production.
 
-**M2.1 complete.** The local Compose stack runs Django, Gunicorn, Caddy, PostgreSQL and an idle worker. No public licence has been granted.
+**M2.2 complete.** The local Compose stack runs Django, Gunicorn, Caddy, PostgreSQL and an idle worker. No public licence has been granted.
 
 ## Run locally with Docker Compose
 
@@ -46,7 +46,25 @@ docker compose exec web python manage.py seed_demo
 
 For local development after migration, use `uv run python manage.py seed_demo`. On a fresh database the command creates one mock account, sender `num_demo` (+12025550100), contact `party_18` (+12025550123), synthetic utility consent grant and approved English `order_dispatched` template. Both phone numbers use the fictional 555-01xx range.
 
-The second run keeps the same records. It preserves consent withdrawals and disabled templates. A conflicting contact at the demo number aborts the transaction. No credential or message is created. Direct submission is planned for M2.2.
+The second run keeps the same records. It preserves consent withdrawals and disabled templates. A conflicting contact at the demo number aborts the transaction. No credential or message is created.
+
+## Submit a mock message twice
+
+After seeding, run this in a private shell with tracing disabled. The management command emits a new bearer token once. The example keeps it out of the command line and uses the default loopback port.
+
+```sh
+token=$(docker compose exec -T web python manage.py issue_api_key demo --scope messages:send)
+for attempt in 1 2; do
+  printf 'Authorization: Bearer %s\n' "$token" | curl -fsS -H @- \
+    -H 'Content-Type: application/json' -H 'Idempotency-Key: dispatch-1234' \
+    -d '{"sender":"num_demo","to":"+12025550123","template":"order_dispatched","language":"en","parameters":{"reference":"1234"},"priority":"normal","expires_in":172800}' \
+    http://127.0.0.1:8080/api/v1/messages
+  printf '\n'
+done
+unset token
+```
+
+Both requests return the same queued receipt. Changing the reference while reusing the key returns 409. No provider call or delivery occurs. See the [submission contract](docs/contract.md) for scopes and replay rules.
 
 ## Local development with uv
 

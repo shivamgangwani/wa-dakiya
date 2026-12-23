@@ -9,6 +9,7 @@ AUTH_USER_MODEL = "accounts.User"
 INSTALLED_APPS = [
     "accounts",
     "connections",
+    "developers",
     "contacts",
     "templates",
     "messaging",

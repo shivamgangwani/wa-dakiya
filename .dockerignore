@@ -4,6 +4,7 @@
 !manage.py
 !accounts/
 !connections/
+!developers/
 !contacts/
 !templates/
 !messaging/

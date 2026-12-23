@@ -23,6 +23,7 @@ class Contact(models.Model):
 class ConsentRecord(models.Model):
     contact = models.ForeignKey(Contact, on_delete=models.PROTECT)
     granted = models.BooleanField()
+    verified = models.BooleanField(default=False)
     purpose = models.CharField(max_length=64)
     source = models.CharField(max_length=64)
     effective_at = models.DateTimeField(default=timezone.now)

@@ -57,6 +57,24 @@ compose exec -T web python manage.py seed_demo
 second_ids=$(demo_ids)
 test "$first_ids" = "$second_ids"
 
+compose exec -T web python manage.py shell -v 0 -c '
+from contacts.models import Contact
+Contact.objects.create(phone="+12025550124")
+'
+token=$(compose exec -T web python manage.py issue_api_key demo --scope messages:send)
+receipt_id=$(API_TOKEN="$token" python3 tests/compose_send.py "$base")
+unset token
+compose exec -T -e RECEIPT_ID="$receipt_id" web python manage.py shell -v 0 -c '
+import os
+from developers.models import IdempotencyRecord
+from messaging.models import Message
+
+message = Message.objects.get()
+assert str(message.pk) == os.environ["RECEIPT_ID"]
+assert message.parameters == {"reference": "1234"}
+assert IdempotencyRecord.objects.count() == 1
+'
+
 export DJANGO_SUPERUSER_PASSWORD="$(openssl rand -hex 24)"
 compose exec -T -e DJANGO_SUPERUSER_PASSWORD web python manage.py createsuperuser \
     --noinput --username operator --email operator@example.invalid

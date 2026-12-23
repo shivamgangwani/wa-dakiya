@@ -35,7 +35,7 @@ services:
       - |
         python manage.py migrate --noinput
         python manage.py collectstatic --noinput
-        exec gunicorn --bind 0.0.0.0:8000 wadakiya.wsgi:application
+        exec gunicorn --threads 4 --bind 0.0.0.0:8000 wadakiya.wsgi:application
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
       interval: 3s

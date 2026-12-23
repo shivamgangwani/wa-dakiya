@@ -1,17 +1,9 @@
 from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
-from ninja import NinjaAPI
 
 from accounts import views
-
-api = NinjaAPI(docs_url=None, openapi_url=None)
-
-
-@api.get("/health", auth=None)
-def health(request):
-    return {"status": "ok"}
-
+from messaging.api import api
 
 urlpatterns = [
     path("api/v1/", api.urls),
