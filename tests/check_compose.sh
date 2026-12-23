@@ -31,6 +31,32 @@ check_http() {
     curl -fsS "$base/api/v1/health" | grep -q '"ok"'
 }
 check_http
+demo_ids() {
+    compose exec -T web python manage.py shell -v 0 -c '
+from connections.models import BusinessAccount, Credential, PhoneNumber
+from contacts.models import ConsentRecord, Contact
+from messaging.models import Message
+from templates.models import TemplateVersion
+
+account = BusinessAccount.objects.get()
+sender = PhoneNumber.objects.get()
+contact = Contact.objects.get()
+consent = ConsentRecord.objects.get()
+template = TemplateVersion.objects.get()
+assert account.mode == "mock" and sender.account == account
+assert sender.phone == "+12025550100" and sender.public_id == "num_demo"
+assert contact.phone == "+12025550123" and consent.contact == contact and consent.granted
+assert template.name == "order_dispatched" and template.locale == "en"
+assert not Credential.objects.exists() and not Message.objects.exists()
+print(account.pk, sender.pk, contact.pk, consent.pk, template.pk)
+'
+}
+compose exec -T web python manage.py seed_demo
+first_ids=$(demo_ids)
+compose exec -T web python manage.py seed_demo
+second_ids=$(demo_ids)
+test "$first_ids" = "$second_ids"
+
 export DJANGO_SUPERUSER_PASSWORD="$(openssl rand -hex 24)"
 compose exec -T -e DJANGO_SUPERUSER_PASSWORD web python manage.py createsuperuser \
     --noinput --username operator --email operator@example.invalid

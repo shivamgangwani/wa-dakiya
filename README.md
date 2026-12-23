@@ -2,7 +2,7 @@
 
 A self-hosted WhatsApp Business messaging service and mobile-first shared inbox for developers, small businesses and agencies. One business per installation, multiple sending numbers. Only the official Meta Cloud API in production.
 
-**M1 complete.** The local Compose stack runs Django, Gunicorn, Caddy, PostgreSQL and an idle worker. No public licence has been granted.
+**M2.1 complete.** The local Compose stack runs Django, Gunicorn, Caddy, PostgreSQL and an idle worker. No public licence has been granted.
 
 ## Run locally with Docker Compose
 
@@ -34,6 +34,19 @@ Sign in at [Django admin](http://127.0.0.1:8080/admin/login/). Caddy exposes HTT
 Use synthetic credentials only. For an existing M1.2 database, read the [upgrade notes](docs/operations.md) before starting.
 
 Run `sh tests/check_compose.sh` to verify a clean installation with Docker, Python 3, OpenSSL and curl. It uses a random project name, synthetic secrets and an ephemeral loopback port, then removes the test containers and volumes.
+
+## Seed the offline demo
+
+After Compose starts, run the command twice to check repeatability.
+
+```sh
+docker compose exec web python manage.py seed_demo
+docker compose exec web python manage.py seed_demo
+```
+
+For local development after migration, use `uv run python manage.py seed_demo`. On a fresh database the command creates one mock account, sender `num_demo` (+12025550100), contact `party_18` (+12025550123), synthetic utility consent grant and approved English `order_dispatched` template. Both phone numbers use the fictional 555-01xx range.
+
+The second run keeps the same records. It preserves consent withdrawals and disabled templates. A conflicting contact at the demo number aborts the transaction. No credential or message is created. Direct submission is planned for M2.2.
 
 ## Local development with uv
 

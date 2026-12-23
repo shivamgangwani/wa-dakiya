@@ -7,6 +7,9 @@ RUN uv sync --locked --no-dev --no-cache && mkdir static && chown 10001:10001 st
 COPY manage.py ./
 COPY accounts accounts
 COPY connections connections
+COPY contacts contacts
+COPY templates templates
+COPY messaging messaging
 COPY jobs jobs
 COPY wadakiya wadakiya
 USER 10001:10001

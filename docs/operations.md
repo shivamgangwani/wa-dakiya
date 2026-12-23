@@ -18,6 +18,12 @@ Run `docker compose up --build --wait`. The new migrations add role grants, audi
 
 To roll back, stop the stack and restore the pre-upgrade backup with the matching code and secrets. Reversing the migrations drops the new data, including audit history. The earlier dashboard uses staff-only access, so review staff flags before reopening it.
 
+### Upgrade from M1 to M2.1
+
+Back up PostgreSQL and run `docker compose up --build --wait`. The new tables start empty. [Demo seeding](../README.md#seed-the-offline-demo) is opt-in and uses the internal network with no provider calls. Only mock business accounts are supported. PostgreSQL rejects updates and deletes on consent records, so record a withdrawal as a new event.
+
+Reversing the M2.1 migrations drops the sender, contact, consent, template and message data, including the consent protection trigger. Restore the matching backup and code for rollback.
+
 ## Deployment gates
 
 M1 must document fresh Compose installation, generated secrets, migrations, admin creation and health checks. Demo defaults to mock with no real provider egress. Test mode allows only explicitly authorized recipients. Live requires deliberate administrator activation. Separate credentials, queued jobs and destinations by mode. Never promote demo jobs into live mode.

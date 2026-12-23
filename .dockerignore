@@ -4,6 +4,9 @@
 !manage.py
 !accounts/
 !connections/
+!contacts/
+!templates/
+!messaging/
 !jobs/
 !wadakiya/
 **/__pycache__/

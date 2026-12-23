@@ -9,6 +9,9 @@ AUTH_USER_MODEL = "accounts.User"
 INSTALLED_APPS = [
     "accounts",
     "connections",
+    "contacts",
+    "templates",
+    "messaging",
     "jobs",
     "django.contrib.admin",
     "django.contrib.auth",
