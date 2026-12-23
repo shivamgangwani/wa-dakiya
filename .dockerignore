@@ -1,0 +1,9 @@
+*
+!pyproject.toml
+!uv.lock
+!manage.py
+!accounts/
+!jobs/
+!wadakiya/
+**/__pycache__/
+**/*.pyc

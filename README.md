@@ -2,9 +2,31 @@
 
 A self-hosted WhatsApp Business messaging service and mobile-first shared inbox for developers, small businesses and agencies. One business per installation, multiple sending numbers. Only the official Meta Cloud API in production.
 
-**M1.1 complete.** The Django foundation supports local development. No public licence has been granted.
+**M1.2 complete.** The local Compose stack runs Django, Gunicorn, Caddy, PostgreSQL and an idle worker. No public licence has been granted.
 
-## Local development
+## Run locally with Docker Compose
+
+Use Docker Compose v2 and OpenSSL. From the repository root, generate secrets once for a new installation. The subshell refuses to overwrite an existing `.env`. Exported shell variables take precedence over this file, so start in a clean shell.
+
+```sh
+(
+  set -euC
+  umask 077
+  key=$(openssl rand -hex 48)
+  password=$(openssl rand -hex 32)
+  printf 'DJANGO_SECRET_KEY=%s\nPGPASSWORD=%s\n' "$key" "$password" > .env
+)
+docker compose config --quiet
+docker compose up --build --wait
+docker compose exec web python manage.py createsuperuser
+curl -fsS http://127.0.0.1:8080/api/v1/health
+```
+
+Sign in at [Django admin](http://127.0.0.1:8080/admin/login/). Caddy exposes HTTP on loopback only. Set `WEB_PORT` in `.env` to change port 8080. See [operations](docs/operations.md) for startup, persistence and rollback.
+
+Run `sh tests/check_compose.sh` to verify a clean installation with Docker, OpenSSL and curl. It uses a random project name, synthetic secrets and an ephemeral loopback port, then removes the test containers and volumes.
+
+## Local development with uv
 
 Install uv and use a disposable PostgreSQL 17 database. For example, with Docker running and port 5432 free, run the following in one shell.
 

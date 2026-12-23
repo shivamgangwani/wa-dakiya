@@ -1,0 +1,70 @@
+x-app: &app
+  build: .
+  environment:
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY}
+    PGHOST: db
+    PGDATABASE: wadakiya
+    PGUSER: postgres
+    PGPASSWORD: ${PGPASSWORD:?Set PGPASSWORD}
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: wadakiya
+      POSTGRES_PASSWORD: ${PGPASSWORD:?Set PGPASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "wadakiya"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  web:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - static:/app/static
+    command:
+      - sh
+      - -ec
+      - |
+        python manage.py migrate --noinput
+        python manage.py collectstatic --noinput
+        exec gunicorn --bind 0.0.0.0:8000 wadakiya.wsgi:application
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: ["python", "manage.py", "runworker"]
+    depends_on:
+      web:
+        condition: service_healthy
+
+  proxy:
+    image: caddy:2-alpine
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - static:/srv/static:ro
+    networks: [default, edge]
+    depends_on:
+      web:
+        condition: service_healthy
+
+networks:
+  default:
+    internal: true
+  edge: {}
+
+volumes:
+  pgdata:
+  static:

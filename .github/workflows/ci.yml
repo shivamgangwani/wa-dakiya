@@ -42,3 +42,5 @@ jobs:
       - run: uv run python manage.py check
       - run: uv run python manage.py migrate --noinput
       - run: uv run pytest
+      - run: uv run python manage.py makemigrations --check --dry-run
+      - run: sh tests/check_compose.sh
