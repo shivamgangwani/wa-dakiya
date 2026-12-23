@@ -2,7 +2,7 @@
 
 A self-hosted WhatsApp Business messaging service and mobile-first shared inbox for developers, small businesses and agencies. One business per installation, multiple sending numbers. Only the official Meta Cloud API in production.
 
-**M2.2 complete.** The local Compose stack runs Django, Gunicorn, Caddy, PostgreSQL and an idle worker. No public licence has been granted.
+**M2 complete.** The local Compose stack runs Django, Gunicorn, Caddy, PostgreSQL and a mock delivery worker. No public licence has been granted.
 
 ## Run locally with Docker Compose
 
@@ -53,18 +53,28 @@ The second run keeps the same records. It preserves consent withdrawals and disa
 After seeding, run this in a private shell with tracing disabled. The management command emits a new bearer token once. The example keeps it out of the command line and uses the default loopback port.
 
 ```sh
-token=$(docker compose exec -T web python manage.py issue_api_key demo --scope messages:send)
+token=$(docker compose exec -T web python manage.py issue_api_key demo --scope messages:send --scope messages:read)
 for attempt in 1 2; do
-  printf 'Authorization: Bearer %s\n' "$token" | curl -fsS -H @- \
+  receipt=$(printf 'Authorization: Bearer %s\n' "$token" | curl -fsS -H @- \
     -H 'Content-Type: application/json' -H 'Idempotency-Key: dispatch-1234' \
     -d '{"sender":"num_demo","to":"+12025550123","template":"order_dispatched","language":"en","parameters":{"reference":"1234"},"priority":"normal","expires_in":172800}' \
-    http://127.0.0.1:8080/api/v1/messages
-  printf '\n'
+    http://127.0.0.1:8080/api/v1/messages)
+  printf '%s\n' "$receipt"
+done
+id=$(printf '%s' "$receipt" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+for poll in 1 2 3 4 5; do
+  result=$(printf 'Authorization: Bearer %s\n' "$token" | curl -fsS -H @- \
+    "http://127.0.0.1:8080/api/v1/messages/$id")
+  printf '%s\n' "$result"
+  printf '%s' "$result" | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["status"] != "delivered")' && break
+  sleep 1
 done
 unset token
 ```
 
-Both requests return the same queued receipt. Changing the reference while reusing the key returns 409. No provider call or delivery occurs. See the [submission contract](docs/contract.md) for scopes and replay rules.
+Both submissions return the same queued receipt. The status lookup shows one simulated delivery. Changing the reference while reusing the key returns 409. This example uses Python 3 and curl. No provider calls occur. See the [API contract](docs/contract.md) for scopes and replay rules.
+
+To simulate a later read, run `docker compose exec web python manage.py simulate_receipt "$id" read`. Repeating the same receipt leaves the history unchanged. For all four receipt scenarios and a fresh exit check, run `sh tests/check_compose.sh`.
 
 ## Local development with uv
 
@@ -110,4 +120,4 @@ Run `python3 tests/check_spec.py` to check the planning files. Product behaviour
 
 ## First demonstration
 
-A developer seeds an offline instance, submits a dispatch notification twice with one key, sees one message delivered, simulates a customer reply and reads it on a phone. Build the outbound part by M2 and the mobile reply path by M6. Keep the demo free of real credentials and customer data.
+A developer seeds an offline instance, submits a dispatch notification twice with one key, sees one message delivered, simulates a customer reply and reads it on a phone. M2 covers the outbound part. The mobile reply path is planned for M6. Keep the demo free of real credentials and customer data.

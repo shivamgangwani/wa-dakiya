@@ -39,7 +39,13 @@ Supply 1–128 visible ASCII characters without spaces in `Idempotency-Key`. Use
 
 The sender may be omitted when exactly one mock sender exists. Use an approved, available latest revision in the sender account and specify all template variables as nonempty strings. The template category determines the consent purpose. An unknown contact, absent effective grant or active global suppression returns 403. Use purpose `global` for global suppression. After a withdrawal, only a verified grant for that purpose clears it.
 
-Optional `scheduled_at` is a UTC timestamp and `expires_in` is a positive whole number of seconds from submission. A future schedule must precede expiry. The receipt records queued or scheduled status. Transport and status lookup follow in M2.3.
+Optional `scheduled_at` is a UTC timestamp and `expires_in` is a positive whole number of seconds from submission. A future schedule must precede expiry. The receipt records queued or scheduled status.
+
+## M2.3 mock status
+
+Poll `GET /api/v1/messages/{id}` with a key scoped to `messages:read` on the submitting application. A send-only key receives 403. A message belonging to another application returns 404. The response includes the current status, creation and schedule timestamps, a contradiction flag and history in recording order. Each entry includes status, recording time and a reason code when applicable. Message parameters and destination numbers are excluded.
+
+The local worker processes due mock messages and rechecks expiry, consent and the approved template revision before recording an attempt. Normal history is queued (or scheduled), processing, accepted, sent, delivered. Rejection ends with failed and reason `mock_rejected`. Duplicate signals for the same mock provider ID and status count once. A late sent signal after delivery is retained without regressing status. Failure after sent takes precedence until delivery or read is confirmed. Failure together with delivery or read sets `contradictory` and preserves the stronger delivery evidence.
 
 ## Transmission
 

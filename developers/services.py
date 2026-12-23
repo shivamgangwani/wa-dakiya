@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from .models import APIKey, Application
 
-SCOPES = ("messages:send", "messages:urgent")
+SCOPES = ("messages:send", "messages:urgent", "messages:read")
 
 
 class APIError(Exception):
@@ -58,3 +58,13 @@ def authenticate(token):
     app.request_count += 1
     app.save(update_fields=["window_start", "request_count"])
     return key
+
+
+def require_scopes(credential, required):
+    active = APIKey.objects.filter(
+        pk=credential.pk, application_id=credential.application_id, revoked_at=None
+    ).first()
+    if not active:
+        raise APIError(401, "invalid_credentials", "Invalid API key.")
+    if not required.issubset(active.scopes):
+        raise APIError(403, "insufficient_scope", "Required scope missing.")

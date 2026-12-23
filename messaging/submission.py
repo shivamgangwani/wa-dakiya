@@ -11,11 +11,11 @@ from pydantic import AwareDatetime, ConfigDict, Field, StrictInt, field_validato
 
 from connections.models import PhoneNumber
 from contacts.models import ConsentRecord, Contact
-from developers.models import APIKey, Application, IdempotencyRecord
-from developers.services import APIError
+from developers.models import Application, IdempotencyRecord
+from developers.services import APIError, require_scopes
 from templates.models import TemplateVersion
 
-from .models import Message, Status
+from .models import Message, MessageStatusEvent, Status
 
 ROUTE = "/api/v1/messages"
 
@@ -63,9 +63,9 @@ def check_consent(contact, purpose, now):
         raise APIError(403, "consent_required", "Effective consent is required.")
 
 
-def resolve_template(sender, data):
+def resolve_template(sender, name, locale, parameters):
     versions = TemplateVersion.objects.filter(
-        account=sender.account, name=data.template, locale=data.language
+        account=sender.account, name=name, locale=locale
     ).order_by("-revision")
     template = versions.first()
     if (
@@ -80,8 +80,8 @@ def resolve_template(sender, data):
     names = set(
         re.findall(r"{{\s*([A-Za-z0-9_]+)\s*}}", json.dumps(template.components))
     )
-    if names != data.parameters.keys() or any(
-        not value.strip() for value in data.parameters.values()
+    if names != parameters.keys() or any(
+        not value.strip() for value in parameters.values()
     ):
         raise APIError(
             422, "invalid_parameters", "Supply all and only the template variables."
@@ -99,7 +99,7 @@ def _enqueue(data):
         raise APIError(404, "sender_not_found", "Sender not found.") from None
     except PhoneNumber.MultipleObjectsReturned:
         raise APIError(422, "sender_required", "Specify a sender.") from None
-    template = resolve_template(sender, data)
+    template = resolve_template(sender, data.template, data.language, data.parameters)
     contact = Contact.objects.select_for_update().filter(phone=data.to).first()
     if not contact:
         raise APIError(403, "consent_required", "Effective consent is required.")
@@ -126,16 +126,10 @@ def submit(*, credential, key, data):
     # Serialize first submissions and rotation for this app, including keys
     # with no existing idempotency row to lock.
     app = Application.objects.select_for_update().get(pk=credential.application_id)
-    active = APIKey.objects.filter(
-        pk=credential.pk, application=app, revoked_at=None
-    ).first()
-    if not active:
-        raise APIError(401, "invalid_credentials", "Invalid API key.")
     required = {"messages:send"}
     if data.priority == "urgent":
         required.add("messages:urgent")
-    if not required.issubset(active.scopes):
-        raise APIError(403, "insufficient_scope", "Required scope missing.")
+    require_scopes(credential, required)
     if not re.fullmatch(r"[!-~]{1,128}", key):
         raise APIError(422, "invalid_key", "Supply a valid Idempotency-Key.")
     canonical = json.dumps(
@@ -153,6 +147,12 @@ def submit(*, credential, key, data):
         return previous.receipt
 
     message = _enqueue(data)
+    MessageStatusEvent.objects.create(
+        message=message,
+        status=message.status,
+        event_key="initial",
+        recorded_at=message.created_at,
+    )
     receipt = {
         "id": str(message.pk),
         "status": message.status,

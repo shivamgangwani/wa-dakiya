@@ -4,7 +4,7 @@
 
 Follow the [setup instructions](../README.md) for a new installation. Compose rejects missing or empty `DJANGO_SECRET_KEY` and `PGPASSWORD` before startup. Keep the generated file private and backed up. Use `docker compose config --quiet` because the full configuration includes secrets. Changing the password in the file alone does not update an initialized PostgreSQL role.
 
-PostgreSQL stores data in the project’s `pgdata` volume. After PostgreSQL is ready, web applies migrations and collects admin assets into a shared volume before starting Gunicorn. A failed setup command stops web startup. Caddy and the idle worker wait for web liveness. Only Caddy publishes a port. Web, worker and database use an internal network without an external route. No provider integration is enabled.
+PostgreSQL stores data in the project’s `pgdata` volume. After PostgreSQL is ready, web applies migrations and collects admin assets into a shared volume before starting Gunicorn. A failed setup command stops web startup. Caddy and the mock worker wait for web liveness. Only Caddy publishes a port. Web, worker and database use an internal network without an external route. No provider integration is enabled.
 
 Check `docker compose ps` and `GET /api/v1/health` for liveness. Stop with `docker compose down` and resume from the same directory with `docker compose up --wait`. Preserve the project name, secrets and volumes. Adding `--volumes` deletes users and other database data.
 
@@ -31,6 +31,12 @@ Back up PostgreSQL and run `docker compose up --build --wait`. The migrations ad
 Use `issue_api_key APPLICATION --scope messages:send` through the management CLI and capture stdout privately as shown in the [README](../README.md). Repeat `--scope` for additional permissions. Issuing another key keeps existing keys active. Add `--rotate` to revoke all prior keys of that application when issuing the replacement. Keep the application name stable for retries. No plaintext token is recoverable from the database.
 
 Reversing these migrations removes key hashes, consent verification flags and replay protection while leaving messages behind. Restore the matching backup and code instead of accepting retries against an empty receipt table.
+
+### Upgrade from M2.2
+
+Back up PostgreSQL and run `docker compose up --build --wait`. Migration `messaging.0002_mock_history` seeds one initial history event for each existing message. The worker automatically processes eligible queued and scheduled mock messages, including existing submissions. Issue a key with `messages:read` to poll status. Rolling back the migration drops attempt and history tables. Restore the matching backup and code to recover the pre-upgrade state.
+
+The worker completes each local simulation in one database transaction. No network transport or external credentials are used. For a deterministic scenario on an isolated demo stack, stop the worker with `docker compose stop worker`, submit a fresh message, then run `docker compose exec web python manage.py runworker --once --scenario reversed`. This processes the oldest due message. Other choices are `success`, `duplicate` and `rejection`. Resume normal processing with `docker compose start worker`. For local development outside Compose use `uv run python manage.py runworker` in a separate shell with the same environment.
 
 ## Deployment gates
 

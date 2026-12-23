@@ -1,4 +1,4 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.http import JsonResponse
 from ninja import NinjaAPI
@@ -7,6 +7,7 @@ from ninja.security import HttpBearer
 
 from developers.services import APIError, authenticate
 
+from .delivery import lookup_status
 from .submission import Submission, submit
 
 api = NinjaAPI(docs_url=None, openapi_url=None)
@@ -78,3 +79,8 @@ def send(request, payload: Submission):
         data=payload,
     )
     return respond(receipt, 202)
+
+
+@api.get("/messages/{message_id}", auth=Bearer())
+def status(request, message_id: UUID):
+    return respond(lookup_status(request.auth, message_id), 200)

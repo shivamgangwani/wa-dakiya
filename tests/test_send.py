@@ -180,3 +180,92 @@ def test_invalid_payload_and_urgent_scope(token):
     urgent = issue("demo", "--scope", "messages:urgent")
     assert post(urgent, BODY | {"priority": "urgent"}).status_code == 202
     assert Message.objects.get().priority == "urgent"
+
+
+def lookup(token, receipt):
+    return Client().get(
+        f"/api/v1/messages/{receipt['id']}", HTTP_AUTHORIZATION=f"Bearer {token}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("scenario", "tail", "final"),
+    [
+        ("success", ["accepted", "sent", "delivered"], "delivered"),
+        ("rejection", ["failed"], "failed"),
+        ("duplicate", ["accepted", "sent", "delivered"], "delivered"),
+        ("reversed", ["accepted", "delivered", "sent"], "delivered"),
+    ],
+)
+def test_mock_history(token, scenario, tail, final):
+    reader = issue("demo", "--scope", "messages:read")
+    receipt = post(token).json()
+    assert post(token).json() == receipt
+    assert lookup(reader, receipt).json()["status"] == "queued"
+    call_command("runworker", "--once", "--scenario", scenario)
+    call_command("runworker", "--once")
+    assert post(token).json() == receipt
+    response = lookup(reader, receipt)
+    assert response.status_code == 200
+    assert b"reference" not in response.content and b"+1202" not in response.content
+    result = response.json()
+    assert result["status"] == final
+    assert [e["status"] for e in result["history"]] == ["queued", "processing", *tail]
+    message = Message.objects.get()
+    assert message.attempts.count() == 1
+    if final == "failed":
+        assert not message.provider_id
+        assert result["history"][-1]["reason"] == "mock_rejected"
+    else:
+        assert message.provider_id.startswith("mock_")
+
+
+def test_status_is_scoped_to_owner(token):
+    receipt = post(token).json()
+    assert lookup("invalid", receipt).status_code == 401
+    assert lookup(token, receipt).status_code == 403
+    assert (
+        lookup(issue("other", "--scope", "messages:read"), receipt).status_code == 404
+    )
+
+
+def test_late_receipts_and_contradiction(token):
+    receipt = post(token).json()
+    call_command("runworker", "--once")
+    for status in ["read", "failed", "sent", "failed"]:
+        call_command("simulate_receipt", receipt["id"], status)
+    result = lookup(issue("demo", "--scope", "messages:read"), receipt).json()
+    assert result["status"] == "read"
+    assert result["contradictory"]
+    assert [e["status"] for e in result["history"]][-3:] == [
+        "delivered",
+        "read",
+        "failed",
+    ]
+
+
+@pytest.mark.parametrize("change", ["consent", "template", "expiry"])
+def test_worker_rechecks_before_attempt(token, change, monkeypatch):
+    now = datetime(2035, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: now)
+    later = now + timedelta(minutes=1)
+    post(token, BODY | {"scheduled_at": later.isoformat(), "expires_in": 120})
+    call_command("runworker", "--once")
+    assert Message.objects.get().status == "scheduled"
+    if change == "consent":
+        ConsentRecord.objects.create(
+            contact=Contact.objects.get(),
+            purpose="utility",
+            granted=False,
+            source="test",
+            evidence="withdrawn",
+        )
+    elif change == "template":
+        TemplateVersion.objects.update(available=False)
+    else:
+        later += timedelta(minutes=1)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: later)
+    call_command("runworker", "--once")
+    message = Message.objects.get()
+    assert message.status == ("expired" if change == "expiry" else "suppressed")
+    assert not message.attempts.exists()

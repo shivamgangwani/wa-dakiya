@@ -24,6 +24,11 @@ done
 
 trap 'compose down --volumes --rmi local' EXIT
 compose up --build --wait --wait-timeout 120
+# No route to the provider from either application container.
+for service in web worker; do
+    network=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}' "$(compose ps -q "$service")")
+    test "$(docker network inspect -f '{{.Internal}}' "$network")" = true
+done
 check_http() {
     base="http://$(compose port proxy 80)"
     curl -fsS --retry 5 --retry-connrefused "$base/admin/login/" | grep -q 'id_username'
@@ -61,18 +66,25 @@ compose exec -T web python manage.py shell -v 0 -c '
 from contacts.models import Contact
 Contact.objects.create(phone="+12025550124")
 '
-token=$(compose exec -T web python manage.py issue_api_key demo --scope messages:send)
-receipt_id=$(API_TOKEN="$token" python3 tests/compose_send.py "$base")
-unset token
+token=$(compose exec -T web python manage.py issue_api_key demo \
+    --scope messages:send --scope messages:read)
+messages() {
+    API_TOKEN="$token" python3 tests/compose_send.py "$base" "$@"
+}
+receipt_id=$(messages success)
+success_id=$receipt_id
+messages success "$receipt_id"
 compose exec -T -e RECEIPT_ID="$receipt_id" web python manage.py shell -v 0 -c '
 import os
 from developers.models import IdempotencyRecord
-from messaging.models import Message
+from messaging.models import Message, MessageAttempt, MessageStatusEvent
 
 message = Message.objects.get()
 assert str(message.pk) == os.environ["RECEIPT_ID"]
 assert message.parameters == {"reference": "1234"}
 assert IdempotencyRecord.objects.count() == 1
+assert MessageAttempt.objects.get().message_id == message.pk
+assert MessageStatusEvent.objects.get(status="delivered").message_id == message.pk
 '
 
 export DJANGO_SUPERUSER_PASSWORD="$(openssl rand -hex 24)"
@@ -83,12 +95,19 @@ compose exec -T -e DJANGO_SUPERUSER_PASSWORD web python manage.py createsuperuse
 worker=$(compose ps -q worker)
 compose stop worker
 test "$(docker inspect -f '{{.State.ExitCode}}' "$worker")" = 0
+for scenario in rejection duplicate reversed; do
+    receipt_id=$(messages "$scenario")
+    compose exec -T web python manage.py runworker --once --scenario "$scenario"
+    messages "$scenario" "$receipt_id"
+done
 compose down
 compose up --wait --wait-timeout 120
 check_http
 compose restart
 compose up --wait --wait-timeout 120
 check_http
+messages success "$success_id"
+unset token
 compose exec -T -e DJANGO_SUPERUSER_PASSWORD web python manage.py shell -c '
 import os
 from django.contrib.auth import authenticate

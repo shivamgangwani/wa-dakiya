@@ -1,4 +1,4 @@
-"""Exercise concurrent direct submissions through the isolated Compose proxy."""
+"""Submit a mock scenario or verify its receipt through the isolated Compose proxy."""
 
 import json
 import os
@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.client import HTTPConnection
 from threading import Barrier
+from time import monotonic, sleep
 from urllib.parse import urlsplit
 
 DISPATCH = {
@@ -36,7 +37,7 @@ def submit(payload, expected, key="dispatch-1234", barrier=None):
             return json.load(response)
 
 
-if __name__ == "__main__":
+def submit_twice():
     barrier = Barrier(2)
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(submit, DISPATCH, 202, barrier=barrier)
@@ -44,8 +45,45 @@ if __name__ == "__main__":
         second = pool.submit(submit, reordered, 202, barrier=barrier)
         receipt = first.result()
         assert receipt == second.result()
-    assert receipt["status"] == "queued"
-    assert {"created_at", "scheduled_at"} <= receipt.keys()
     submit(dict(DISPATCH, parameters={"reference": "1235"}), 409)
     submit(dict(DISPATCH, to="+12025550124"), 403, key="no-consent")
-    print(receipt["id"])
+    return receipt
+
+
+def verify(scenario, message_id):
+    expected = ["queued", "processing", "accepted", "sent", "delivered"]
+    final = "delivered"
+    if scenario == "rejection":
+        expected = ["queued", "processing", "failed"]
+        final = "failed"
+    elif scenario == "reversed":
+        expected[-2:] = ["delivered", "sent"]
+
+    headers = {"Authorization": f"Bearer {os.environ['API_TOKEN']}"}
+    deadline = monotonic() + 15
+    while True:
+        with closing(HTTPConnection(urlsplit(sys.argv[1]).netloc, timeout=10)) as conn:
+            conn.request("GET", f"/api/v1/messages/{message_id}", headers=headers)
+            with conn.getresponse() as response:
+                assert response.status == 200, response.status
+                state = json.load(response)
+        assert state["id"] == message_id
+        history = [event["status"] for event in state["history"]]
+        if len(history) >= len(expected) or monotonic() >= deadline:
+            assert history == expected, (scenario, history)
+            assert state["status"] == final, (scenario, state["status"])
+            return
+        sleep(0.2)
+
+
+if __name__ == "__main__":
+    scenario = sys.argv[2]
+    if len(sys.argv) == 4:
+        verify(scenario, sys.argv[3])
+    else:
+        receipt = (
+            submit_twice() if scenario == "success" else submit(DISPATCH, 202, scenario)
+        )
+        assert receipt["status"] == "queued"
+        assert {"created_at", "scheduled_at"} <= receipt.keys()
+        print(receipt["id"])
